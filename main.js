@@ -22,4 +22,80 @@ async function fetchPatientsData(url,retries = MAX_RETRY_COUNT){
     }
 }
 
+function ageRiskScore(age){
+    if(isNaN(age)) return 0;
+    if(age>65) return 2;
+    if(age>=40) return 1;
+    return 0;
+}
 
+function temperatureRiskScore(temp){
+    if(isNaN(temp)) return 0;
+    if(temp >= 101) return 2;
+    if(temp >= 99.6) return 1;
+    return 0;
+}
+
+function parseBP(bp){
+    if(!bp || typeof bp!=="string") return [NaN,NaN];
+    const parts = bp.split("/");
+    if(parts.length!=2) return [NaN,NaN];
+    return [parts[0],parts[1]];
+}
+
+function bloodPressureRiskScore(s,d){
+    if(isNaN(s) || isNaN(d)) return 0;
+    if(s<120 && d<80) return 0;
+    if(s>=120 && s<130 && d<80) return 1;
+    if((s>=130 && s<140) || (d>=80 && d<90)) return 2;
+    if(s>=140 || d>=90) return 3;
+    return 0;
+}
+
+async function processPatientsData(){
+    let page=1;
+    let patients=[];
+    while(true){
+        let res = await fetchPatientsData(`https://assessment.ksensetech.com/api/patients?page=${page}&limit=${PAGE_SIZE}`);
+        if(res && res.data){
+            patients.push(...res.data);
+            page++;
+        }
+        else break;
+    }
+
+    const highRiskPatientIDs = [];
+    const feverPatientIDs = [];
+    const IDsWithDataIssues = [];
+
+    patients.forEach(p=>{
+        const [s,d]=parseBP(p.blood_pressure);
+        const totalRiskScore = bloodPressureRiskScore(s,d)+temperatureRiskScore(p.temperature)+ageRiskScore(p.age);
+        if(totalRiskScore>=4) highRiskPatientIDs.push(p.patient_id);
+        if((!isNaN(p.temperature)) && p.temperature >= 99.6) feverPatientIDs.push(p.patient_id);
+        if(isNaN(s) || isNaN(d) || isNaN(p.age) || isNaN(p.temperature)) IDsWithDataIssues.push(p.patient_id);
+    });
+
+    return {
+        high_risk_patients: highRiskPatientIDs,
+        fever_patients: feverPatientIDs,
+        data_quality_issues: IDsWithDataIssues
+    };
+}
+
+async function submitResults(results){
+    await fetch(`https://assessment.ksensetech.com/api/submit-assessment`,{
+        method:'POST',
+        headers:{
+            'x-api-key':API_KEY,
+            'Content-Type': 'application/json'
+        },
+        body:JSON.stringify(results)
+    });
+}
+
+(async () => {
+    const results = await processPatientsData();
+    await submitResults(results);
+    console.log("Patient Risk Data Successfully Submitted", results);
+})();
