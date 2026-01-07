@@ -53,16 +53,18 @@ function bloodPressureRiskScore(s,d){
 }
 
 async function processPatientsData(){
-    let page=1;
     let patients=[];
-    while(true){
-        let res = await fetchPatientsData(`https://assessment.ksensetech.com/api/patients?page=${page}&limit=${PAGE_SIZE}`);
-        if(res && res.data){
-            patients.push(...res.data);
-            page++;
-        }
-        else break;
+    const requests=[];
+    for(let i=1;i<=3;i++){
+        requests.push(fetchPatientsData(`https://assessment.ksensetech.com/api/patients?page=${i}&limit=${PAGE_SIZE}`));
     }
+
+    const pages = await Promise.all(requests);
+    pages.forEach((p)=>{
+        if(p.data){
+            patients=patients.concat(p.data);
+        }
+    });
 
     const highRiskPatientIDs = [];
     const feverPatientIDs = [];
