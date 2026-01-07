@@ -1,5 +1,5 @@
-const API_KEY = "ak_d105665266c3efd124918b75f67fd2e0fd4c444d1c1f913e"
-const PAGE_SIZE = 5;
+const API_KEY = "ak_1770c1e86d3f835383b58b7098cbcd76386ed596a34b3061"
+const PAGE_SIZE = 20;
 const MAX_RETRY_COUNT = 5;
 
 async function fetchPatientsData(url,retries = MAX_RETRY_COUNT){
@@ -84,7 +84,7 @@ async function processPatientsData(){
 }
 
 async function submitResults(results){
-    await fetch(`https://assessment.ksensetech.com/api/submit-assessment`,{
+    const res = await fetch(`https://assessment.ksensetech.com/api/submit-assessment`,{
         method:'POST',
         headers:{
             'x-api-key':API_KEY,
@@ -92,10 +92,11 @@ async function submitResults(results){
         },
         body:JSON.stringify(results)
     });
+    return await res.json();
 }
 
 (async () => {
     const results = await processPatientsData();
-    await submitResults(results);
-    console.log("Patient Risk Data Successfully Submitted", results);
+    const data = await submitResults(results);
+    console.log("Assessment Results:", data);
 })();
